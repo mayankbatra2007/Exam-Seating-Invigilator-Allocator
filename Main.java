@@ -20,6 +20,12 @@ public class Main {
 
     public static void main(String[] args) {
         rooms.addAll(Room.loadRooms());
+        invigilators.addAll(Invigilator.loadInvigilators());
+
+        for (ExamSession s : ExamSession.loadSessions()) {
+            sessionManager.addSession(s); // add to the in-memory list only
+        }
+
         try (Connection connection = DatabaseConnection.getConnection()) {
 
             System.out.println(
@@ -345,9 +351,10 @@ public class Main {
             System.out.println("Warning: Duties exceed the limit!");
         }
 
-        invigilators.add(invigilator);
-
-        System.out.println("Invigilator added successfully!");
+        if (Invigilator.saveInvigilator(invigilator)) {
+            invigilators.add(invigilator);
+            System.out.println("Invigilator added successfully!");
+        }
     }
 
     // Search student
@@ -404,6 +411,7 @@ public class Main {
         ExamSession session = new ExamSession(subject, date, timeSlot);
 
         if (sessionManager.addSession(session)) {
+            ExamSession.saveSession(session);
             System.out.println("Exam session added successfully!");
         } else {
             System.out.println("Duplicate exam session!");
