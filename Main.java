@@ -3,6 +3,9 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 
 public class Main {
 
@@ -254,44 +257,51 @@ static void otherOperationsMenu() {
 
 static void allocationMenu() {
 
-    while (true) {
+    System.out.println("\n============= ALLOCATION =============");
 
-        System.out.println("\n============= ALLOCATION =============");
+    System.out.println("1. Allocate Seating (Single Session)");
+    System.out.println("2. Allocate Seating (All Sessions)");
+    System.out.println("3. Display Current Seating Chart");
+    System.out.println("4. Allocate Invigilators");
+    System.out.println("5. View Invigilator Allocations");
+    System.out.println("6. View Saved Seating Allocations");
+    System.out.println("7. Back to Main Menu");
 
-        System.out.println("1. Allocate Seating");
-        System.out.println("2. Display Seating Chart");
-        System.out.println("3. Allocate Invigilators");
-        System.out.println("4. View Invigilator Allocations");
-        System.out.println("5. Back to Main Menu");
+    System.out.print("\nEnter your choice: ");
 
-        System.out.print("\nEnter your choice: ");
+    int choice = getMenuChoice();
 
-        int choice = getMenuChoice();
+    switch (choice) {
 
-        switch (choice) {
+        case 1:
+            allocateSeating();
+            break;
 
-            case 1:
-                allocateSeating();
-                return ;
+        case 2:
+            allocateAllSeating();
+            break;
 
-            case 2:
-                displaySeatingCharts();
-                return ;
+        case 3:
+            displaySeatingCharts();
+            break;
 
-            case 3:
-                allocateInvigilators();
-                return ;
+        case 4:
+            allocateInvigilators();
+            break;
 
-            case 4:
-                invigilatorAllocator.displayAllAssignments();
-                return ;
+        case 5:
+            invigilatorAllocator.displayAllAssignments();
+            break;
 
-            case 5:
-                return;
+        case 6:
+            displaySavedSeatingAllocations();
+            break;
 
-            default:
-                System.out.println("Invalid choice!");
-        }
+        case 7:
+            return;
+
+        default:
+            System.out.println("Invalid choice!");
     }
 }
 
@@ -371,7 +381,7 @@ static void reportsMenu() {
         Student student = new Student(rollNo, name, branch, subject);
 
         if (studentManager.addStudent(student)) {
-            System.out.println("Student added successfully!");
+            // System.out.println("Student added successfully!");
         } else {
             System.out.println("Duplicate roll number!");
         }
@@ -486,7 +496,7 @@ static void reportsMenu() {
         String rollNo = sc.nextLine().trim();
 
         if (studentManager.removeStudent(rollNo)) {
-            System.out.println("Student removed successfully.");
+            // System.out.println("Student removed successfully.");
         } else {
             System.out.println("Student not found.");
         }
@@ -562,217 +572,511 @@ static void reportsMenu() {
 
     /// Allocates students across available rooms.
     // Allocates seating for one selected exam session.
-    static void allocateSeating() {
+    // Allocate seating for one selected session
+static void allocateSeating() {
 
-        // Get all available exam sessions.
-        ArrayList<ExamSession> sessions = sessionManager.getSessions();
+    ArrayList<ExamSession> sessions = sessionManager.getSessions();
 
-        if (sessions.isEmpty()) {
-            System.out.println("No exam sessions available!");
-            return;
-        }
+    if (sessions.isEmpty()) {
+        System.out.println("No exam sessions available!");
+        return;
+    }
 
-        // Display available exam sessions.
-        System.out.println("\n===== AVAILABLE EXAM SESSIONS =====");
+    System.out.println("\n===== AVAILABLE EXAM SESSIONS =====");
 
-        for (int i = 0; i < sessions.size(); i++) {
+    for (int i = 0; i < sessions.size(); i++) {
 
-            ExamSession session = sessions.get(i);
-
-            System.out.println(
-                    (i + 1) + ". "
-                            + session.getSubject()
-                            + " | Date: " + session.getDate()
-                            + " | Time: " + session.getTimeSlot());
-        }
-
-        // Select the exam session.
-        System.out.print("\nSelect exam session: ");
-
-        int choice;
-
-        try {
-            choice = Integer.parseInt(sc.nextLine());
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid session choice!");
-            return;
-        }
-
-        if (choice < 1 || choice > sessions.size()) {
-            System.out.println("Invalid session choice!");
-            return;
-        }
-
-        ExamSession selectedSession = sessions.get(choice - 1);
-
-        String selectedSubject = selectedSession.getSubject();
-
-        // Get all students.
-        ArrayList<Student> allStudents = studentManager.getStudents();
-
-        if (allStudents.isEmpty()) {
-            System.out.println("No students available!");
-            return;
-        }
-
-        if (rooms.isEmpty()) {
-            System.out.println("No rooms available!");
-            return;
-        }
-
-        /*
-         * IMPORTANT:
-         * Only include students whose subject matches
-         * the selected exam session.
-         */
-        ArrayList<Student> sessionStudents = new ArrayList<>();
-
-        for (Student student : allStudents) {
-
-            if (student.getSubject().equalsIgnoreCase(selectedSubject)) {
-                sessionStudents.add(student);
-            }
-        }
-
-        if (sessionStudents.isEmpty()) {
-            System.out.println(
-                    "No students registered for "
-                            + selectedSubject + " exam!");
-            return;
-        }
-
-        // Clear previous overflow records.
-        studentManager.clearOverflowStudents();
-
-        // Clear old seating arrangements before allocating a new session.
-        for (Room room : rooms) {
-
-            String[][] seats = room.getSeats();
-
-            for (int row = 0; row < seats.length; row++) {
-                for (int col = 0; col < seats[row].length; col++) {
-                    seats[row][col] = null;
-                }
-            }
-        }
-
-        int studentIndex = 0;
+        ExamSession session = sessions.get(i);
 
         System.out.println(
-                "\nAllocating seating for: " + selectedSubject);
+                (i + 1) + ". " +
+                session.getSubject() + " | " +
+                session.getDate() + " | " +
+                session.getTimeSlot());
+    }
 
-        System.out.println(
-                "Total students for this exam: " + sessionStudents.size());
+    System.out.print("\nSelect exam session: ");
 
-        // Allocate only the selected subject's students.
-        for (Room room : rooms) {
+    int choice = getMenuChoice();
 
-            if (studentIndex >= sessionStudents.size()) {
+    if (choice < 1 || choice > sessions.size()) {
+        System.out.println("Invalid session choice!");
+        return;
+    }
+
+    allocateSeatingForSession(sessions.get(choice - 1));
+}
+
+static boolean allocateSeatingForSession(ExamSession selectedSession) {
+
+    String selectedSubject = selectedSession.getSubject();
+
+    ArrayList<Student> allStudents = studentManager.getStudents();
+
+    if (allStudents.isEmpty() || rooms.isEmpty()) {
+
+        System.out.println("Students or rooms are unavailable!");
+        return false;
+    }
+
+    // Find students belonging to this exam subject.
+
+    ArrayList<Student> sessionStudents = new ArrayList<>();
+
+    for (Student student : allStudents) {
+
+        if (student.getSubject().equalsIgnoreCase(selectedSubject)) {
+            sessionStudents.add(student);
+        }
+    }
+
+    if (sessionStudents.isEmpty()) {
+
+        System.out.println("No students registered for " + selectedSubject);
+
+        return false;
+    }
+
+    // Clear previous in-memory seating.
+
+    studentManager.clearOverflowStudents();
+
+    for (Room room : rooms) {
+
+        String[][] seats = room.getSeats();
+
+        for (int row = 0; row < seats.length; row++) {
+
+            for (int col = 0; col < seats[row].length; col++) {
+
+                seats[row][col] = null;
+            }
+        }
+    }
+
+    int studentIndex = 0;
+
+    System.out.println("\nAllocating seating for: " + selectedSubject);
+
+    System.out.println("Total students: " + sessionStudents.size());
+
+    // Allocate students room by room.
+
+    for (Room room : rooms) {
+
+        if (studentIndex >= sessionStudents.size()) {
+            break;
+        }
+
+        int groupSize = Math.min(
+                room.getCapacity(),
+                sessionStudents.size() - studentIndex);
+
+        boolean allocated = false;
+
+        while (groupSize > 0) {
+
+            ArrayList<Student> group = new ArrayList<>();
+
+            for (int i = 0; i < groupSize; i++) {
+
+                group.add(sessionStudents.get(studentIndex + i));
+            }
+
+            ArrayList<Student> allocatedStudents =
+                    new ArrayList<>(seatAllocator.allocateSeats(room, group));
+
+            if (allocatedStudents.size() == group.size()) {
+
+                System.out.println(
+                        "Allocated " + groupSize +
+                        " students in " + room.getRoomId());
+
+                studentIndex += groupSize;
+
+                allocated = true;
+
                 break;
             }
 
-            int groupSize = Math.min(
-                    room.getCapacity(),
-                    sessionStudents.size() - studentIndex);
-
-            boolean allocated = false;
-
-            // Try the largest group that fits this room.
-            while (groupSize > 0) {
-
-                ArrayList<Student> group = new ArrayList<>();
-
-                for (int i = 0; i < groupSize; i++) {
-                    group.add(sessionStudents.get(studentIndex + i));
-                }
-
-                ArrayList<Student> allocatedStudents = new ArrayList<>(
-                        seatAllocator.allocateSeats(room, group));
-
-                if (allocatedStudents.size() == group.size()) {
-
-                    System.out.println(
-                            "Students allocated successfully in "
-                                    + room.getRoomId());
-
-                    studentIndex += groupSize;
-                    allocated = true;
-                    break;
-                }
-
-                
-
-                groupSize--;
-            }
-
-            if (!allocated) {
-
-                System.out.println(
-                        "Unable to allocate students in "
-                                + room.getRoomId());
-            }
+            groupSize--;
         }
 
-        // Add only the selected exam's remaining students to overflow.
-        while (studentIndex < sessionStudents.size()) {
+        if (!allocated) {
 
-            Student student = sessionStudents.get(studentIndex);
-
-            studentManager.addToOverflow(student);
-
-            studentIndex++;
+            System.out.println(
+                    "Unable to allocate students in " + room.getRoomId());
         }
-
-        System.out.println("\n===== SEATING ALLOCATION REPORT =====");
-
-        System.out.println("Exam Subject: " + selectedSubject);
-
-        System.out.println(
-                "Total Students: " + sessionStudents.size());
-
-        System.out.println(
-                "Successfully Seated: "
-                        + (sessionStudents.size()
-                                - studentManager.getOverflowCount()));
-
-        System.out.println(
-                "Overflow Students: "
-                        + studentManager.getOverflowCount());
-
-        System.out.println("\nSeating allocation process completed.");
     }
 
-    // Displays the seating arrangement of all rooms
-    static void displaySeatingCharts() {
+    // Handle overflow students.
 
-        if (rooms.isEmpty()) {
-            System.out.println("No rooms available!");
-            return;
+    while (studentIndex < sessionStudents.size()) {
+
+        studentManager.addToOverflow(
+                sessionStudents.get(studentIndex));
+
+        studentIndex++;
+    }
+
+    // Save allocation in MySQL.
+
+    boolean saved = saveSeatingAllocation(selectedSession);
+
+    if (!saved) {
+
+        System.out.println("Database saving failed!");
+
+        return false;
+    }
+
+    int overflow = studentManager.getOverflowCount();
+
+    int seated = sessionStudents.size() - overflow;
+
+    System.out.println("\n===== ALLOCATION COMPLETED =====");
+
+    System.out.println("Subject: " + selectedSubject);
+
+    System.out.println("Total Students: " + sessionStudents.size());
+
+    System.out.println("Students Seated: " + seated);
+
+    System.out.println("Overflow Students: " + overflow);
+
+    System.out.println("Seating saved in MySQL successfully!");
+
+    return true;
+}
+
+static void allocateAllSeating() {
+
+    ArrayList<ExamSession> sessions = sessionManager.getSessions();
+
+    if (sessions.isEmpty()) {
+
+        System.out.println("No exam sessions available!");
+
+        return;
+    }
+
+    int successful = 0;
+    int failed = 0;
+
+    System.out.println("\n===== ALLOCATING ALL EXAM SESSIONS =====");
+
+    for (ExamSession session : sessions) {
+
+        System.out.println("\n==================================");
+
+        System.out.println("Subject: " + session.getSubject());
+
+        System.out.println("Date: " + session.getDate());
+
+        System.out.println("Time: " + session.getTimeSlot());
+
+        System.out.println("==================================");
+
+        boolean result = allocateSeatingForSession(session);
+
+        if (result) {
+            successful++;
+        } else {
+            failed++;
         }
+    }
 
-        for (Room room : rooms) {
+    System.out.println("\n========== FINAL SUMMARY ==========");
 
-            System.out.println("\n================================");
-            System.out.println("Seating Chart: " + room.getRoomId());
-            System.out.println("================================");
+    System.out.println("Total Sessions: " + sessions.size());
 
-            String[][] seats = room.getSeats();
+    System.out.println("Successful Allocations: " + successful);
 
-            for (int i = 0; i < seats.length; i++) {
+    System.out.println("Failed Allocations: " + failed);
 
-                for (int j = 0; j < seats[i].length; j++) {
+    System.out.println("==================================");
+}
 
-                    if (seats[i][j] == null) {
-                        System.out.print("[ EMPTY ] ");
-                    } else {
-                        System.out.print("[ " + seats[i][j] + " ] ");
+    // Save generated seating allocation in MySQL
+static boolean saveSeatingAllocation(ExamSession session) {
+
+    String findSessionSQL =
+            "SELECT id FROM exam_sessions "
+          + "WHERE subject = ? AND exam_date = ? AND time_slot = ?";
+
+    String deleteOldAllocationSQL =
+            "DELETE FROM seating_allocations WHERE session_id = ?";
+
+    String insertAllocationSQL =
+            "INSERT INTO seating_allocations (session_id) VALUES (?)";
+
+    String insertStudentSQL =
+            "INSERT INTO student_seating "
+          + "(allocation_id, roll_no, room_id, seat_row, column_number) "
+          + "VALUES (?, ?, ?, ?, ?)";
+
+    try (Connection connection = DatabaseConnection.getConnection()) {
+
+        connection.setAutoCommit(false);
+
+        try {
+
+            // STEP 1: Find the database ID of selected exam session.
+
+            int sessionId;
+
+            try (PreparedStatement ps =
+                    connection.prepareStatement(findSessionSQL)) {
+
+                ps.setString(1, session.getSubject());
+                ps.setString(2, session.getDate());
+                ps.setString(3, session.getTimeSlot());
+
+                try (ResultSet rs = ps.executeQuery()) {
+
+                    if (!rs.next()) {
+                        throw new SQLException(
+                                "Exam session not found in database!");
+                    }
+
+                    sessionId = rs.getInt("id");
+                }
+            }
+
+            // STEP 2: Remove previous allocation for this session.
+            // ON DELETE CASCADE removes its previous seating records
+            // and invigilator assignments too.
+
+            try (PreparedStatement ps =
+                    connection.prepareStatement(deleteOldAllocationSQL)) {
+
+                ps.setInt(1, sessionId);
+                ps.executeUpdate();
+            }
+
+            // STEP 3: Create a new seating allocation.
+
+            int allocationId;
+
+            try (PreparedStatement ps =
+                    connection.prepareStatement(
+                            insertAllocationSQL,
+                            Statement.RETURN_GENERATED_KEYS)) {
+
+                ps.setInt(1, sessionId);
+                ps.executeUpdate();
+
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+
+                    if (!rs.next()) {
+                        throw new SQLException(
+                                "Could not generate allocation ID!");
+                    }
+
+                    allocationId = rs.getInt(1);
+                }
+            }
+
+            // STEP 4: Prepare student seating insertion.
+
+            int totalStudentsSaved = 0;
+
+            try (PreparedStatement ps =
+                    connection.prepareStatement(insertStudentSQL)) {
+
+                for (Room room : rooms) {
+
+                    String[][] seats = room.getSeats();
+
+                    for (int row = 0; row < seats.length; row++) {
+
+                        for (int col = 0; col < seats[row].length; col++) {
+
+                            String rollNo = seats[row][col];
+
+                            // Ignore empty seats.
+                            if (rollNo == null) {
+                                continue;
+                            }
+
+                            ps.setInt(1, allocationId);
+                            ps.setString(2, rollNo);
+                            ps.setString(3, room.getRoomId());
+
+                            // Store positions starting from 1.
+                            ps.setInt(4, row + 1);
+                            ps.setInt(5, col + 1);
+
+                            ps.addBatch();
+
+                            totalStudentsSaved++;
+                        }
                     }
                 }
 
-                System.out.println();
+                if (totalStudentsSaved == 0) {
+                    throw new SQLException(
+                            "No students were allocated!");
+                }
+
+                ps.executeBatch();
+            }
+
+            // STEP 5: Commit all database changes.
+
+            connection.commit();
+
+            System.out.println("\nSeating saved successfully in MySQL!");
+            System.out.println("Allocation ID: " + allocationId);
+            System.out.println("Students saved: " + totalStudentsSaved);
+
+            return true;
+
+        } catch (SQLException e) {
+
+            connection.rollback();
+
+            System.out.println("Seating allocation could not be saved.");
+            System.out.println("Transaction rolled back.");
+            System.out.println(e.getMessage());
+
+            return false;
+        }
+
+    } catch (SQLException e) {
+
+        System.out.println("Database error while saving seating.");
+        System.out.println(e.getMessage());
+
+        return false;
+    }
+}
+static void displaySavedSeatingAllocations() {
+
+    String sql =
+            "SELECT sa.allocation_id, " +
+            "es.subject, es.exam_date, es.time_slot, " +
+            "s.roll_no, s.name, " +
+            "ss.room_id, ss.seat_row, ss.column_number " +
+
+            "FROM seating_allocations sa " +
+
+            "JOIN exam_sessions es " +
+            "ON sa.session_id = es.id " +
+
+            "JOIN student_seating ss " +
+            "ON sa.allocation_id = ss.allocation_id " +
+
+            "JOIN students s " +
+            "ON ss.roll_no = s.roll_no " +
+
+            "ORDER BY sa.allocation_id, " +
+            "ss.room_id, ss.seat_row, ss.column_number";
+
+    try (Connection con = DatabaseConnection.getConnection();
+
+         PreparedStatement ps = con.prepareStatement(sql);
+
+         ResultSet rs = ps.executeQuery()) {
+
+        boolean found = false;
+
+        System.out.println("\n========== SAVED SEATING ALLOCATIONS ==========");
+
+        while (rs.next()) {
+
+            found = true;
+
+            System.out.printf(
+                    "Allocation ID: %d | Subject: %s | Date: %s | Time: %s%n",
+                    rs.getInt("allocation_id"),
+                    rs.getString("subject"),
+                    rs.getString("exam_date"),
+                    rs.getString("time_slot")
+            );
+
+            System.out.printf(
+                    "Roll No: %s | Name: %s | Room: %s | Row: %d | Column: %d%n",
+                    rs.getString("roll_no"),
+                    rs.getString("name"),
+                    rs.getString("room_id"),
+                    rs.getInt("seat_row"),
+                    rs.getInt("column_number")
+            );
+
+            System.out.println("-----------------------------------------------");
+        }
+
+        if (!found) {
+
+            System.out.println("No saved seating allocations found!");
+        }
+
+    } catch (SQLException e) {
+
+        System.out.println("Error retrieving saved allocations!");
+
+        e.printStackTrace();
+    }
+}
+
+    // Displays the seating arrangement of all rooms
+   static void displaySeatingCharts() {
+
+    if (rooms.isEmpty()) {
+        System.out.println("No rooms available!");
+        return;
+    }
+
+    boolean occupiedRoomFound = false;
+
+    for (Room room : rooms) {
+
+        String[][] seats = room.getSeats();
+
+        int occupied = 0;
+
+        // Count occupied seats
+        for (int i = 0; i < seats.length; i++) {
+            for (int j = 0; j < seats[i].length; j++) {
+
+                if (seats[i][j] != null) {
+                    occupied++;
+                }
             }
         }
+
+        // Skip completely empty rooms
+        if (occupied == 0) {
+            continue;
+        }
+
+        occupiedRoomFound = true;
+
+        System.out.println("\n================================");
+        System.out.println("Room: " + room.getRoomId());
+        System.out.println("Students: " + occupied);
+        System.out.println("================================");
+
+        for (int i = 0; i < seats.length; i++) {
+
+            for (int j = 0; j < seats[i].length; j++) {
+
+                if (seats[i][j] == null) {
+                    System.out.print("[ EMPTY ] ");
+                } else {
+                    System.out.print("[ " + seats[i][j] + " ] ");
+                }
+            }
+
+            System.out.println();
+        }
     }
+
+    if (!occupiedRoomFound) {
+        System.out.println("No seating allocations available!");
+    }
+}
 
     // Allocates invigilators for the selected exam session
     static void allocateInvigilators() {
