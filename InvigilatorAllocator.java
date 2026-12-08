@@ -1,5 +1,8 @@
 
 import java.util.ArrayList;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +28,11 @@ public class InvigilatorAllocator {
 
     // Allocates invigilators to a room
     public boolean allocate(
-            Room room,
-            ExamSession session,
-            List<Invigilator> availableInvigilators,
-            int studentCount) {
+        Room room,
+        ExamSession session,
+        List<Invigilator> availableInvigilators,
+        int studentCount,
+        int allocationId) {
 
         int required = calculateRequiredInvigilators(studentCount);
 
@@ -76,30 +80,87 @@ public class InvigilatorAllocator {
             return false;
         }
 
-        // Create an assignment record
-        InvigilatorAssignment assignment =
-                new InvigilatorAssignment(room.getRoomId(), session);
+        // Save assignments in MySQL first.
 
-        // Commit selected invigilators
-        for (Invigilator invigilator : selected) {
+String insertSQL = """
+    INSERT INTO invigilator_assignments
+    (allocation_id, room_id, invigilator_name, invigilator_type)
+    VALUES (?, ?, ?, ?)
+    """;
 
-            assignment.addInvigilator(invigilator);
+String updateSQL = """
+    UPDATE invigilators
+    SET duties_so_far = duties_so_far + 1
+    WHERE name = ?
+    """;
 
-            // Update duty count
-            invigilator.incrementDuties();
+try (Connection con = DatabaseConnection.getConnection()) {
 
-            // Update slot allocation tracking
-            alreadyAssigned.add(invigilator);
+    con.setAutoCommit(false);
+
+    try (
+        PreparedStatement insertPS = con.prepareStatement(insertSQL);
+        PreparedStatement updatePS = con.prepareStatement(updateSQL)
+    ) {
+
+        for (Invigilator inv : selected) {
+
+            insertPS.setInt(1, allocationId);
+            insertPS.setString(2, room.getRoomId());
+            insertPS.setString(3, inv.getName());
+            insertPS.setString(4, inv.getType());
+
+            insertPS.addBatch();
+
+            updatePS.setString(1, inv.getName());
+            updatePS.addBatch();
         }
 
-        slotAssignments.put(slotKey, alreadyAssigned);
-        assignments.add(assignment);
+        insertPS.executeBatch();
+        updatePS.executeBatch();
 
-        System.out.println("Allocation successful!");
+        con.commit();
 
-        assignment.displayAssignment();
+    } catch (SQLException e) {
 
-        return true;
+        con.rollback();
+        System.out.println("Could not save invigilator assignments!");
+        System.out.println(e.getMessage());
+
+        return false;
+    }
+
+} catch (SQLException e) {
+
+    System.out.println(e.getMessage());
+    return false;
+}
+
+// Database saving successful.
+
+// Create an assignment record in memory.
+InvigilatorAssignment assignment =
+        new InvigilatorAssignment(room.getRoomId(), session);
+
+// Update in-memory duty counts.
+for (Invigilator invigilator : selected) {
+
+    assignment.addInvigilator(invigilator);
+    invigilator.incrementDuties();
+
+    alreadyAssigned.add(invigilator);
+}
+
+slotAssignments.put(slotKey, alreadyAssigned);
+assignments.add(assignment);
+
+System.out.println("Allocation saved successfully in MySQL!");
+
+assignment.displayAssignment();
+
+return true;
+
+        
     }
 
     // Display all allocations

@@ -255,17 +255,66 @@ static void otherOperationsMenu() {
     }
 }
 
+static void displaySavedAllocationSummary() {
+
+    String sql = """
+        SELECT es.subject, es.exam_date,
+               es.time_slot, sa.allocation_id,
+               COUNT(ss.roll_no) AS total_students,
+               COUNT(DISTINCT ss.room_id) AS occupied_rooms
+        FROM seating_allocations sa
+        JOIN exam_sessions es ON sa.session_id = es.id
+        LEFT JOIN student_seating ss
+        ON sa.allocation_id = ss.allocation_id
+        GROUP BY sa.allocation_id, es.subject,
+                 es.exam_date, es.time_slot
+        ORDER BY sa.allocation_id DESC
+        """;
+
+    try (Connection con = DatabaseConnection.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        System.out.println("\n========== PREVIOUS ALLOCATIONS ==========");
+
+        boolean found = false;
+
+        while (rs.next()) {
+
+            found = true;
+
+            System.out.println(
+                "ID: " + rs.getInt("allocation_id") +
+                " | " + rs.getString("subject") +
+                " | " + rs.getString("exam_date") +
+                " | Students: " + rs.getInt("total_students") +
+                " | Rooms: " + rs.getInt("occupied_rooms")
+            );
+        }
+
+        if (!found) {
+            System.out.println("No previous allocations found.");
+        }
+
+        System.out.println("==========================================");
+
+    } catch (SQLException e) {
+        System.out.println("Unable to fetch saved allocations: " + e.getMessage());
+    }
+}
+
 static void allocationMenu() {
 
     System.out.println("\n============= ALLOCATION =============");
 
-    System.out.println("1. Allocate Seating (Single Session)");
-    System.out.println("2. Allocate Seating (All Sessions)");
-    System.out.println("3. Display Current Seating Chart");
-    System.out.println("4. Allocate Invigilators");
-    System.out.println("5. View Invigilator Allocations");
-    System.out.println("6. View Saved Seating Allocations");
-    System.out.println("7. Back to Main Menu");
+System.out.println("1. Allocate Seating (Single Session)");
+System.out.println("2. Allocate Seating (All Sessions)");
+System.out.println("3. Display Current Seating Chart");
+System.out.println("4. Allocate Invigilators (Single Session)");
+System.out.println("5. Allocate Invigilators (All Sessions)");
+System.out.println("6. View Invigilator Allocations");
+System.out.println("7. View Saved Seating Allocations");
+System.out.println("8. Back to Main Menu");
 
     System.out.print("\nEnter your choice: ");
 
@@ -290,14 +339,18 @@ static void allocationMenu() {
             break;
 
         case 5:
-            invigilatorAllocator.displayAllAssignments();
+            allocateInvigilatorsForAllSessions();
             break;
 
         case 6:
-            displaySavedSeatingAllocations();
+            // Your existing View Invigilator Allocations code
             break;
 
         case 7:
+            // Your existing View Saved Seating Allocations code
+            break;
+
+        case 8:
             return;
 
         default:
@@ -1023,224 +1076,475 @@ static void displaySavedSeatingAllocations() {
     // Displays the seating arrangement of all rooms
    static void displaySeatingCharts() {
 
+    String sql = """
+        SELECT sa.allocation_id, es.subject,
+               es.exam_date, es.time_slot
+        FROM seating_allocations sa
+        JOIN exam_sessions es ON sa.session_id = es.id
+        ORDER BY sa.allocation_id DESC
+    """;
+
+    try (Connection con = DatabaseConnection.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
+
+        ArrayList<Integer> allocationIds = new ArrayList<>();
+
+        System.out.println("\n===== SAVED SEATING ALLOCATIONS =====");
+
+        while (rs.next()) {
+
+            int id = rs.getInt("allocation_id");
+            allocationIds.add(id);
+
+            System.out.println(
+                allocationIds.size() + ". "
+                + rs.getString("subject")
+                + " | " + rs.getString("exam_date")
+                + " | " + rs.getString("time_slot")
+            );
+        }
+
+        if (allocationIds.isEmpty()) {
+            System.out.println("No seating allocations found!");
+            return;
+        }
+
+        System.out.print("\nSelect allocation: ");
+
+        int choice = getMenuChoice();
+
+        if (choice < 1 || choice > allocationIds.size()) {
+            System.out.println("Invalid choice!");
+            return;
+        }
+
+        int allocationId = allocationIds.get(choice - 1);
+
+        // Fetch occupied rooms for selected allocation.
+        String roomSQL = """
+            SELECT DISTINCT r.room_id,
+                   r.row_count, r.column_count
+            FROM rooms r
+            JOIN student_seating ss
+            ON r.room_id = ss.room_id
+            WHERE ss.allocation_id = ?
+        """;
+
+        try (PreparedStatement roomPS =
+                con.prepareStatement(roomSQL)) {
+
+            roomPS.setInt(1, allocationId);
+
+            try (ResultSet roomRS = roomPS.executeQuery()) {
+
+                while (roomRS.next()) {
+
+                    String roomId = roomRS.getString("room_id");
+
+                    int rows = roomRS.getInt("row_count");
+                    int cols = roomRS.getInt("column_count");
+
+                    String[][] seats = new String[rows][cols];
+
+                    String studentSQL = """
+                        SELECT roll_no, seat_row, column_number
+                        FROM student_seating
+                        WHERE allocation_id = ?
+                        AND room_id = ?
+                    """;
+
+                    try (PreparedStatement studentPS =
+                            con.prepareStatement(studentSQL)) {
+
+                        studentPS.setInt(1, allocationId);
+                        studentPS.setString(2, roomId);
+
+                        try (ResultSet studentRS =
+                                studentPS.executeQuery()) {
+
+                            while (studentRS.next()) {
+
+                                int row = studentRS.getInt("seat_row") - 1;
+                                int col = studentRS.getInt("column_number") - 1;
+
+                                seats[row][col] =
+                                    studentRS.getString("roll_no");
+                            }
+                        }
+                    }
+
+                    System.out.println("\n================================");
+                    System.out.println("Room: " + roomId);
+                    System.out.println("================================");
+
+                    for (int i = 0; i < rows; i++) {
+
+                        for (int j = 0; j < cols; j++) {
+
+                            System.out.printf("[ %-10s ]",
+                                seats[i][j] == null
+                                ? "EMPTY" : seats[i][j]);
+                        }
+
+                        System.out.println();
+                    }
+                    // Display invigilators assigned to this room
+
+String invigilatorSQL = """
+    SELECT invigilator_name, invigilator_type
+    FROM invigilator_assignments
+    WHERE allocation_id = ? AND room_id = ?
+    """;
+
+try (PreparedStatement invPS =
+        con.prepareStatement(invigilatorSQL)) {
+
+    invPS.setInt(1, allocationId);
+    invPS.setString(2, roomId);
+
+    try (ResultSet invRS = invPS.executeQuery()) {
+
+        System.out.println("\nAssigned Invigilators:");
+
+        boolean assigned = false;
+
+        while (invRS.next()) {
+
+            assigned = true;
+
+            System.out.println(
+                invRS.getString("invigilator_name")
+                + " | "
+                + invRS.getString("invigilator_type")
+            );
+        }
+
+        if (!assigned) {
+            System.out.println("No invigilators assigned yet.");
+        }
+    }
+}
+                }
+            }
+        }
+
+    } catch (SQLException e) {
+
+        System.out.println("Error fetching seating allocations!");
+        e.printStackTrace();
+    }
+}
+
+    // Allocates invigilators for the selected exam session
+    // Allocates invigilators for the selected exam session
+
+// Allocates invigilators for the selected exam session
+static void allocateInvigilators() {
+
+    if (invigilators.isEmpty()) {
+        System.out.println("No invigilators available!");
+        return;
+    }
+
     if (rooms.isEmpty()) {
         System.out.println("No rooms available!");
         return;
     }
 
-    boolean occupiedRoomFound = false;
+    ArrayList<ExamSession> sessions = sessionManager.getSessions();
 
+    if (sessions.isEmpty()) {
+        System.out.println("No exam sessions available!");
+        return;
+    }
+
+    // STEP 1: Display available sessions
+    System.out.println("\n===== AVAILABLE EXAM SESSIONS =====");
+
+    for (int i = 0; i < sessions.size(); i++) {
+
+        ExamSession session = sessions.get(i);
+
+        System.out.println(
+                (i + 1) + ". "
+                + session.getSubject() + " | "
+                + session.getDate() + " | "
+                + session.getTimeSlot()
+        );
+    }
+
+    // STEP 2: Select exam session
+    System.out.print("Select exam session number: ");
+
+    int sessionChoice;
+
+    try {
+        sessionChoice = Integer.parseInt(sc.nextLine().trim());
+
+    } catch (NumberFormatException e) {
+
+        System.out.println("Invalid selection!");
+        return;
+    }
+
+    if (sessionChoice < 1 || sessionChoice > sessions.size()) {
+
+        System.out.println("Invalid session number!");
+        return;
+    }
+
+    ExamSession selectedSession = sessions.get(sessionChoice - 1);
+
+    // STEP 3: Fetch allocation ID from MySQL
+    int allocationId = getAllocationId(selectedSession);
+
+    if (allocationId == -1) {
+
+        System.out.println("Allocate seating first!");
+        return;
+    }
+
+    // STEP 4: Create shared result flag
+    AtomicBoolean allocatedAny = new AtomicBoolean(false);
+
+    // Store all worker threads
+    ArrayList<Thread> allocationThreads = new ArrayList<>();
+
+    // STEP 5: Create one worker thread for each occupied room
     for (Room room : rooms) {
 
-        String[][] seats = room.getSeats();
+        // Fetch student count directly from MySQL
+        int studentCount = getStudentCount(
+                allocationId,
+                room.getRoomId()
+        );
 
-        int occupied = 0;
-
-        // Count occupied seats
-        for (int i = 0; i < seats.length; i++) {
-            for (int j = 0; j < seats[i].length; j++) {
-
-                if (seats[i][j] != null) {
-                    occupied++;
-                }
-            }
-        }
-
-        // Skip completely empty rooms
-        if (occupied == 0) {
+        // Skip empty rooms
+        if (studentCount == 0) {
             continue;
         }
 
-        occupiedRoomFound = true;
+        final Room roomForTask = room;
+        final int studentsForTask = studentCount;
 
-        System.out.println("\n================================");
-        System.out.println("Room: " + room.getRoomId());
-        System.out.println("Students: " + occupied);
-        System.out.println("================================");
+        // STEP 6: Define task using Runnable
+        Runnable allocationTask = new Runnable() {
 
-        for (int i = 0; i < seats.length; i++) {
+            @Override
+            public void run() {
 
-            for (int j = 0; j < seats[i].length; j++) {
+                boolean success;
 
-                if (seats[i][j] == null) {
-                    System.out.print("[ EMPTY ] ");
-                } else {
-                    System.out.print("[ " + seats[i][j] + " ] ");
+                // Protect shared allocator data
+                synchronized (invigilatorAllocator) {
+
+                    success = invigilatorAllocator.allocate(
+                            roomForTask,
+                            selectedSession,
+                            invigilators,
+                            studentsForTask,
+                            allocationId
+                    );
+                }
+
+                if (success) {
+                    allocatedAny.set(true);
                 }
             }
+        };
 
-            System.out.println();
+        // STEP 7: Create worker thread
+        Thread worker = new Thread(
+                allocationTask,
+                "Allocation-" + room.getRoomId()
+        );
+
+        worker.setPriority(Thread.NORM_PRIORITY);
+
+        worker.setDaemon(false);
+
+        allocationThreads.add(worker);
+
+        // Start worker thread
+        worker.start();
+    }
+
+    // STEP 8: Main thread waits for all workers
+    for (Thread worker : allocationThreads) {
+
+        try {
+
+            worker.join();
+
+        } catch (InterruptedException e) {
+
+            // Interrupt all running workers
+            for (Thread runningWorker : allocationThreads) {
+                runningWorker.interrupt();
+            }
+
+            Thread.currentThread().interrupt();
+
+            System.out.println(
+                    "Waiting for allocation was interrupted."
+            );
+
+            return;
         }
     }
 
-    if (!occupiedRoomFound) {
-        System.out.println("No seating allocations available!");
+    // STEP 9: Display final result
+    if (allocatedAny.get()) {
+
+        System.out.println(
+                "Concurrent allocation process completed."
+        );
+
+    } else {
+
+        System.out.println(
+                "No invigilator allocation was completed."
+        );
     }
 }
 
-    // Allocates invigilators for the selected exam session
-    static void allocateInvigilators() {
+        
+    static int getAllocationId(ExamSession session) {
 
-        if (invigilators.isEmpty()) {
-            System.out.println("No invigilators available!");
-            return;
+    String sql = """
+        SELECT sa.allocation_id
+        FROM seating_allocations sa
+        JOIN exam_sessions es ON sa.session_id = es.id
+        WHERE es.subject = ?
+        AND es.exam_date = ?
+        AND es.time_slot = ?
+        """;
+
+    try (Connection con = DatabaseConnection.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql)) {
+
+        ps.setString(1, session.getSubject());
+        ps.setString(2, session.getDate());
+        ps.setString(3, session.getTimeSlot());
+
+        try (ResultSet rs = ps.executeQuery()) {
+
+            if (rs.next()) {
+                return rs.getInt("allocation_id");
+            }
         }
 
-        if (rooms.isEmpty()) {
-            System.out.println("No rooms available!");
-            return;
+    } catch (SQLException e) {
+        System.out.println(e.getMessage());
+    }
+
+    return -1;
+}
+
+static int getStudentCount(int allocationId, String roomId) {
+
+    String sql = """
+        SELECT COUNT(*)
+        FROM student_seating
+        WHERE allocation_id = ?
+        AND room_id = ?
+        """;
+
+    try (Connection con = DatabaseConnection.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql)) {
+
+        ps.setInt(1, allocationId);
+        ps.setString(2, roomId);
+
+        try (ResultSet rs = ps.executeQuery()) {
+
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
         }
 
-        ArrayList<ExamSession> sessions = sessionManager.getSessions();
+    } catch (SQLException e) {
+        System.out.println(e.getMessage());
+    }
 
-        if (sessions.isEmpty()) {
-            System.out.println("No exam sessions available!");
-            return;
+    return 0;
+}
+
+static void allocateInvigilatorsForAllSessions() {
+
+    ArrayList<ExamSession> sessions = sessionManager.getSessions();
+
+    if (sessions.isEmpty()) {
+        System.out.println("No exam sessions available!");
+        return;
+    }
+
+    System.out.println("\n===== ALLOCATING INVIGILATORS FOR ALL SESSIONS =====");
+
+    int successful = 0;
+    int failed = 0;
+
+    for (ExamSession session : sessions) {
+
+        System.out.println("\n--------------------------------");
+        System.out.println("Subject: " + session.getSubject());
+        System.out.println("Date: " + session.getDate());
+        System.out.println("Time: " + session.getTimeSlot());
+        System.out.println("--------------------------------");
+
+        int allocationId = getAllocationId(session);
+
+        if (allocationId == -1) {
+            System.out.println("Seating not allocated. Skipping session.");
+            failed++;
+            continue;
         }
 
-        // Display sessions with index numbers
-        System.out.println("\n===== AVAILABLE EXAM SESSIONS =====");
+        boolean sessionSuccess = false;
 
-        for (int i = 0; i < sessions.size(); i++) {
-            ExamSession session = sessions.get(i);
-
-            System.out.println((i + 1) + ". "
-                    + session.getSubject() + " | "
-                    + session.getDate() + " | "
-                    + session.getTimeSlot());
-        }
-
-        System.out.print("Select exam session number: ");
-
-        int sessionChoice;
-
-        try {
-            sessionChoice = Integer.valueOf(sc.nextLine());
-        } catch (NumberFormatException e) {
-            System.out.println("Invalid selection!");
-            return;
-        }
-
-        if (sessionChoice < 1 || sessionChoice > sessions.size()) {
-            System.out.println("Invalid session number!");
-            return;
-        }
-
-        ExamSession selectedSession = sessions.get(sessionChoice - 1);
-
-        AtomicBoolean allocatedAny = new AtomicBoolean(false);
-
-        ArrayList<Thread> allocationThreads = new ArrayList<>();
-
-        // Create one worker thread for each room that has students.
         for (Room room : rooms) {
 
-            String[][] seats = room.getSeats();
-            int studentCount = 0;
+            int studentCount = getStudentCount(
+                    allocationId,
+                    room.getRoomId()
+            );
 
-            // Count students in the room.
-            for (int row = 0; row < seats.length; row++) {
-                for (int col = 0; col < seats[row].length; col++) {
-
-                    if (seats[row][col] != null) {
-                        studentCount++;
-                    }
-                }
-            }
-
-            // Do not create a worker for an empty room.
             if (studentCount == 0) {
                 continue;
             }
 
-            final Room roomForTask = room;
-            final int studentsForTask = studentCount;
+            boolean result;
 
-            // PHASE 8: Define the task using Runnable.
-            Runnable allocationTask = new Runnable() {
+            synchronized (invigilatorAllocator) {
 
-                @Override
-                public void run() {
+                result = invigilatorAllocator.allocate(
+                        room,
+                        session,
+                        invigilators,
+                        studentCount,
+                        allocationId
+                );
+            }
 
-                    boolean success;
-
-                    /*
-                     * PHASE 9:
-                     * Synchronization prevents multiple threads
-                     * from accessing the allocator simultaneously.
-                     */
-                    synchronized (invigilatorAllocator) {
-
-                        success = invigilatorAllocator.allocate(
-                                roomForTask,
-                                selectedSession,
-                                invigilators,
-                                studentsForTask);
-                    }
-
-                    // Thread-safe update of the shared result.
-                    if (success) {
-                        allocatedAny.set(true);
-                    }
-                }
-            };
-
-            // Create a separate worker thread for this room.
-            Thread worker = new Thread(
-                    allocationTask,
-                    "Allocation-" + room.getRoomId());
-
-            // Normal thread priority.
-            worker.setPriority(Thread.NORM_PRIORITY);
-
-            // Non-daemon thread.
-            worker.setDaemon(false);
-
-            allocationThreads.add(worker);
-
-            // Start the worker thread.
-            worker.start();
-        }
-
-        /*
-         * PHASE 8:
-         * The main thread waits until all allocation workers finish.
-         */
-        for (Thread worker : allocationThreads) {
-
-            try {
-
-                worker.join();
-
-            } catch (InterruptedException e) {
-
-                // Request interruption of all allocation workers.
-                for (Thread runningWorker : allocationThreads) {
-                    runningWorker.interrupt();
-                }
-
-                // Restore the main thread's interrupted status.
-                Thread.currentThread().interrupt();
-
-                System.out.println(
-                        "Waiting for allocation was interrupted.");
-
-                return;
+            if (result) {
+                sessionSuccess = true;
             }
         }
 
-        // Display the final allocation result.
-        if (allocatedAny.get()) {
-
-            System.out.println(
-                    "Concurrent allocation process completed.");
-
+        if (sessionSuccess) {
+            successful++;
         } else {
-
-            System.out.println(
-                    "No invigilator allocation was completed.");
+            failed++;
         }
     }
+
+    System.out.println("\n========== FINAL SUMMARY ==========");
+    System.out.println("Total Sessions: " + sessions.size());
+    System.out.println("Successful Sessions: " + successful);
+    System.out.println("Failed Sessions: " + failed);
+    System.out.println("===================================");
+}
 
     // Displays overall project statistics
     static void displayDashboard() {
