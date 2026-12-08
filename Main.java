@@ -39,192 +39,299 @@ public class Main {
             e.printStackTrace();
         }
 
-        System.out.println("==================================");
-        System.out.println(projectName);
-        System.out.println("==================================");
-
-        int choice = 0;
-
-        do {
-
-            System.out.println("\n===== MAIN MENU =====");
-
-            // ================= ADD =================
-
-            System.out.println("\n----- ADD -----");
-            System.out.println("1. Add Student");
-            System.out.println("2. Add Room");
-            System.out.println("3. Add Invigilator");
-            System.out.println("4. Add Exam Session");
-
-            // ================= VIEW =================
-
-            System.out.println("\n----- VIEW -----");
-            System.out.println("5. View Students");
-            System.out.println("6. View Rooms");
-            System.out.println("7. View Invigilators");
-            System.out.println("8. View Exam Sessions");
-            System.out.println("9. View Overflow Students");
-
-            // ================= OTHER OPERATIONS =================
-
-            System.out.println("\n----- OTHER OPERATIONS -----");
-            System.out.println("10. Search Student");
-            System.out.println("11. Remove Student");
-            System.out.println("12. View Sorted Roll Numbers");
-            System.out.println("13. View Unique Branches");
-            System.out.println("14. Search Exam Session");
-            System.out.println("15. Generate Session Report");
-
-            // ================= ALLOCATION =================
-
-            System.out.println("\n----- ALLOCATION -----");
-            System.out.println("16. Allocate Seating");
-            System.out.println("17. Display Seating Chart");
-            System.out.println("18. Allocate Invigilators");
-            System.out.println("19. View Invigilator Allocations");
-
-            // ================= REPORTS =================
-
-            System.out.println("\n----- REPORTS -----");
-            System.out.println("20. System Dashboard");
-            System.out.println("21. Seating Report");
-            System.out.println("22. Invigilator Duty Report");
-
-            System.out.println("\n23. Exit");
-
-            System.out.print("Enter your choice: ");
-
-            // Convert String input into Integer.
-            Integer choiceInput;
-
-            try {
-
-                choiceInput = Integer.valueOf(sc.nextLine());
-
-            } catch (NumberFormatException e) {
-
-                System.out.println("Please enter a valid number!");
-                continue;
-            }
-
-            choice = choiceInput;
-
-            switch (choice) {
-
-                // ================= ADD =================
-
-                case 1:
-                    addStudent();
-                    break;
-
-                case 2:
-                    addRoom();
-                    break;
-
-                case 3:
-                    addInvigilator();
-                    break;
-
-                case 4:
-                    addExamSession();
-                    break;
-
-                // ================= VIEW =================
-
-                case 5:
-                    studentManager.displayStudents();
-                    break;
-
-                case 6:
-                    viewRooms();
-                    break;
-
-                case 7:
-                    viewInvigilators();
-                    break;
-
-                case 8:
-                    sessionManager.displaySessions();
-                    break;
-
-                case 9:
-                    studentManager.displayOverflowStudents();
-                    break;
-
-                // ================= OTHER OPERATIONS =================
-
-                case 10:
-                    searchStudent();
-                    break;
-
-                case 11:
-                    removeStudent();
-                    break;
-
-                case 12:
-                    studentManager.displaySortedRollNumbers();
-                    break;
-
-                case 13:
-                    studentManager.displayBranches();
-                    break;
-
-                case 14:
-                    searchExamSession();
-                    break;
-
-                case 15:
-                    System.out.println(sessionManager.generateReport());
-                    break;
-
-                // ================= ALLOCATION =================
-
-                case 16:
-                    allocateSeating();
-                    break;
-
-                case 17:
-                    displaySeatingCharts();
-                    break;
-
-                case 18:
-                    allocateInvigilators();
-                    break;
-
-                case 19:
-                    invigilatorAllocator.displayAllAssignments();
-                    break;
-
-                // ================= REPORTS =================
-
-                case 20:
-                    displayDashboard();
-                    break;
-
-                case 21:
-                    displaySeatingReport();
-                    break;
-
-                case 22:
-                    displayInvigilatorDutyReport();
-                    break;
-
-                // ================= EXIT =================
-
-                case 23:
-                    System.out.println("Exiting project...");
-                    break;
-
-                default:
-                    System.out.println("Invalid choice!");
-            }
-
-        } while (choice != 23);
+        displayMainMenu();
 
         sc.close();
+
     }
 
+    static int getMenuChoice() {
+
+    try {
+        return Integer.parseInt(sc.nextLine().trim());
+
+    } catch (NumberFormatException e) {
+        return -1;
+    }
+}
+        static void displayMainMenu() {
+
+    while (true) {
+
+        System.out.println("\n========================================");
+        System.out.println("   EXAM SEATING & INVIGILATOR ALLOCATOR");
+        System.out.println("========================================");
+
+        System.out.println("\n============= MAIN MENU =============");
+
+        System.out.println("1. Add");
+        System.out.println("2. View");
+        System.out.println("3. Other Operations");
+        System.out.println("4. Allocation");
+        System.out.println("5. Reports");
+        System.out.println("6. Exit");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                addMenu();
+                break;
+
+            case 2:
+                viewMenu();
+                break;
+
+            case 3:
+                otherOperationsMenu();
+                break;
+
+            case 4:
+                allocationMenu();
+                break;
+
+            case 5:
+                reportsMenu();
+                break;
+
+            case 6:
+                System.out.println("Exiting project...");
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
+
+static void addMenu() {
+
+    while (true) {
+
+        System.out.println("\n============= ADD MENU =============");
+
+        System.out.println("1. Add Student");
+        System.out.println("2. Add Room");
+        System.out.println("3. Add Invigilator");
+        System.out.println("4. Add Exam Session");
+        System.out.println("5. Back to Main Menu");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                addStudent();
+                return ;
+
+            case 2:
+                addRoom();
+                return ;
+
+            case 3:
+                addInvigilator();
+                return ;
+
+            case 4:
+                addExamSession();
+                return ;
+
+            case 5:
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
+
+static void viewMenu() {
+
+    while (true) {
+
+        System.out.println("\n============= VIEW MENU =============");
+
+        System.out.println("1. View Students");
+        System.out.println("2. View Rooms");
+        System.out.println("3. View Invigilators");
+        System.out.println("4. View Exam Sessions");
+        System.out.println("5. View Overflow Students");
+        System.out.println("6. Back to Main Menu");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                studentManager.displayStudents();
+                return ;
+
+            case 2:
+                viewRooms();
+                return ;
+
+            case 3:
+                viewInvigilators();
+                return ;
+
+            case 4:
+                sessionManager.displaySessions();
+                return ;
+
+            case 5:
+                studentManager.displayOverflowStudents();
+                return ;
+
+            case 6:
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
+
+
+static void otherOperationsMenu() {
+
+    while (true) {
+
+        System.out.println("\n========= OTHER OPERATIONS =========");
+
+        System.out.println("1. Search Student");
+        System.out.println("2. Remove Student");
+        System.out.println("3. View Sorted Roll Numbers");
+        System.out.println("4. View Unique Branches");
+        System.out.println("5. Search Exam Session");
+        System.out.println("6. Generate Session Report");
+        System.out.println("7. Back to Main Menu");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                searchStudent();
+                return ;
+
+            case 2:
+                removeStudent();
+                return ;
+
+            case 3:
+                studentManager.displaySortedRollNumbers();
+                return ;
+
+            case 4:
+                studentManager.displayBranches();
+                return ;
+
+            case 5:
+                searchExamSession();
+                return ;
+
+            case 6:
+                System.out.println(sessionManager.generateReport());
+                return ;
+
+            case 7:
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
+
+static void allocationMenu() {
+
+    while (true) {
+
+        System.out.println("\n============= ALLOCATION =============");
+
+        System.out.println("1. Allocate Seating");
+        System.out.println("2. Display Seating Chart");
+        System.out.println("3. Allocate Invigilators");
+        System.out.println("4. View Invigilator Allocations");
+        System.out.println("5. Back to Main Menu");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                allocateSeating();
+                return ;
+
+            case 2:
+                displaySeatingCharts();
+                return ;
+
+            case 3:
+                allocateInvigilators();
+                return ;
+
+            case 4:
+                invigilatorAllocator.displayAllAssignments();
+                return ;
+
+            case 5:
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
+
+static void reportsMenu() {
+
+    while (true) {
+
+        System.out.println("\n============= REPORTS =============");
+
+        System.out.println("1. System Dashboard");
+        System.out.println("2. Seating Report");
+        System.out.println("3. Invigilator Duty Report");
+        System.out.println("4. Back to Main Menu");
+
+        System.out.print("\nEnter your choice: ");
+
+        int choice = getMenuChoice();
+
+        switch (choice) {
+
+            case 1:
+                displayDashboard();
+                return ;
+
+            case 2:
+                displaySeatingReport();
+                return ;
+
+            case 3:
+                displayInvigilatorDutyReport();
+                return ;
+
+            case 4:
+                return;
+
+            default:
+                System.out.println("Invalid choice!");
+        }
+    }
+}
     // Add a student with validation
     static void addStudent() {
 
@@ -593,7 +700,7 @@ public class Main {
                     break;
                 }
 
-                groupSize--;
+                
 
                 groupSize--;
             }
