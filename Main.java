@@ -313,8 +313,7 @@ System.out.println("3. Display Current Seating Chart");
 System.out.println("4. Allocate Invigilators (Single Session)");
 System.out.println("5. Allocate Invigilators (All Sessions)");
 System.out.println("6. View Invigilator Allocations");
-System.out.println("7. View Saved Seating Allocations");
-System.out.println("8. Back to Main Menu");
+System.out.println("7. Back to Main Menu");
 
     System.out.print("\nEnter your choice: ");
 
@@ -346,11 +345,8 @@ System.out.println("8. Back to Main Menu");
             // Your existing View Invigilator Allocations code
             break;
 
-        case 7:
-            // Your existing View Saved Seating Allocations code
-            break;
 
-        case 8:
+        case 7:
             return;
 
         default:
@@ -1588,110 +1584,87 @@ static void allocateInvigilatorsForAllSessions() {
     }
 
     // Displays seating details and statistics for all rooms
-    static void displaySeatingReport() {
 
-        if (rooms.isEmpty()) {
-            System.out.println("No rooms available!");
-            return;
-        }
 
-        int totalCapacity = 0;
-        int totalSeated = 0;
+static void displaySeatingReport() {
 
-        System.out.println("\n========== SEATING REPORT ==========");
+    String sql = """
+        SELECT sa.allocation_id, es.subject, es.exam_date,
+               es.time_slot, ss.roll_no, ss.room_id,
+               ss.seat_row, ss.column_number
+        FROM seating_allocations sa
+        JOIN exam_sessions es ON sa.session_id = es.id
+        JOIN student_seating ss ON sa.allocation_id = ss.allocation_id
+        ORDER BY sa.allocation_id, ss.room_id, ss.seat_row, ss.column_number
+        """;
 
-        for (Room room : rooms) {
+    try (Connection con = DatabaseConnection.getConnection();
+         PreparedStatement ps = con.prepareStatement(sql);
+         ResultSet rs = ps.executeQuery()) {
 
-            String[][] seats = room.getSeats();
+        int allocationId = -1;
 
-            int occupied = 0;
+        while (rs.next()) {
 
-            // Count occupied seats
-            for (int row = 0; row < seats.length; row++) {
+            int id = rs.getInt("allocation_id");
 
-                for (int col = 0; col < seats[row].length; col++) {
+            if (id != allocationId) {
+                allocationId = id;
 
-                    if (seats[row][col] != null) {
-                        occupied++;
+                System.out.println("\n========== SEATING REPORT ==========");
+                System.out.println("Subject: " + rs.getString("subject"));
+                System.out.println("Date: " + rs.getString("exam_date"));
+                System.out.println("Time: " + rs.getString("time_slot"));
+            }
+
+            String roomId = rs.getString("room_id");
+
+            System.out.println("\n====================================");
+            System.out.println("Room: " + roomId);
+            System.out.println("====================================");
+
+            // Display student roll numbers
+            for (Room room : rooms) {
+                if (room.getRoomId().equals(roomId)) {
+
+                    String[][] seats = new String[room.getRows()][room.getColumns()];
+
+                    // Fill seats from saved database records
+                    int row = rs.getInt("seat_row");
+                    int col = rs.getInt("column_number");
+                    seats[row - 1][col - 1] = rs.getString("roll_no");
+
+                    while (rs.next()) {
+                        if (rs.getInt("allocation_id") != allocationId ||
+                            !rs.getString("room_id").equals(roomId)) {
+                            break;
+                        }
+
+                        row = rs.getInt("seat_row");
+                        col = rs.getInt("column_number");
+                        seats[row - 1][col - 1] = rs.getString("roll_no");
                     }
+
+                    for (int r = 0; r < room.getRows(); r++) {
+                        for (int c = 0; c < room.getColumns(); c++) {
+                            System.out.printf("[ %-10s ]",
+                                seats[r][c] == null ? "EMPTY" : seats[r][c]);
+                        }
+                        System.out.println();
+                    }
+
+                    break;
                 }
             }
 
-            int capacity = room.getCapacity();
-            int emptySeats = capacity - occupied;
-
-            totalCapacity += capacity;
-            totalSeated += occupied;
-
-            // Display room information
-            System.out.println("\n------------------------------------");
-
-            System.out.println("Room ID       : " + room.getRoomId());
-
-            System.out.println("Rows          : " + room.getRows());
-
-            System.out.println("Columns       : " + room.getColumns());
-
-            System.out.println("Capacity      : " + capacity);
-
-            System.out.println("Students      : " + occupied);
-
-            System.out.println("Empty Seats   : " + emptySeats);
-
-            // Display seating chart
-            System.out.println("\nSeating Chart:");
-
-            for (int row = 0; row < seats.length; row++) {
-
-                for (int col = 0; col < seats[row].length; col++) {
-
-                    if (seats[row][col] == null) {
-
-                        System.out.printf("[ %-10s ]", "EMPTY");
-
-                    } else {
-
-                        System.out.printf("[ %-10s ]", seats[row][col]);
-                    }
-                }
-
-                System.out.println();
-            }
+            // Invigilator details can be printed here using your
+            // existing invigilator assignment table.
         }
 
-        // Calculate overall statistics
-        int totalStudents = studentManager.getStudentCount();
-
-        int overflowStudents = studentManager.getOverflowCount();
-
-        int emptySeats = totalCapacity - totalSeated;
-
-        System.out.println("\n========== OVERALL SUMMARY ==========");
-
-        System.out.println("Registered Students : " + totalStudents);
-
-        System.out.println("Total Room Capacity : " + totalCapacity);
-
-        System.out.println("Students Seated     : " + totalSeated);
-
-        System.out.println("Empty Seats         : " + emptySeats);
-
-        System.out.println("Overflow Students   : " + overflowStudents);
-
-        // Display overflow student details
-        if (overflowStudents > 0) {
-
-            System.out.println("\n========== OVERFLOW DETAILS ==========");
-
-            studentManager.displayOverflowStudents();
-
-        } else {
-
-            System.out.println("\nNo overflow students.");
-        }
-
-        System.out.println("======================================");
+    } catch (SQLException e) {
+        System.out.println("Report Error: " + e.getMessage());
     }
+}
 
     // Displays duty information for all invigilators
     static void displayInvigilatorDutyReport() {
