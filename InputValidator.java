@@ -26,6 +26,7 @@ public class InputValidator {
             return false;
         }
     }
+    // improved input validation
 
     // Normalize text for consistent comparison
     public static String normalize(String text) {
