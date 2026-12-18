@@ -78,6 +78,7 @@ public class ExamSession {
     }
 
     // Load all exam sessions from MySQL
+    // loaded sessions
     public static ArrayList<ExamSession> loadSessions() {
 
         ArrayList<ExamSession> loaded = new ArrayList<>();
